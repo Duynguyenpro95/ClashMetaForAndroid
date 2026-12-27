@@ -99,6 +99,136 @@ jobs:
           }
           EOF
 
+          cat <<'EOF' > app/src/main/java/com/github/kr328/clash/DnWelcomeDialog.kt
+          package com.github.kr328.clash
+
+          import android.content.Context
+          import android.content.Intent
+          import android.content.res.ColorStateList
+          import android.graphics.Color
+          import android.graphics.Typeface
+          import android.graphics.drawable.GradientDrawable
+          import android.net.Uri
+          import android.view.Gravity
+          import android.widget.ImageView
+          import android.widget.LinearLayout
+          import android.widget.TextView
+          import com.google.android.material.button.MaterialButton
+          import com.google.android.material.dialog.MaterialAlertDialogBuilder
+
+          fun showDnWelcomeDialog(context: Context) {
+              val dp = context.resources.displayMetrics.density
+              fun Int.dp() = (this * dp).toInt()
+
+              val root = LinearLayout(context).apply {
+                  orientation = LinearLayout.VERTICAL
+                  setPadding(22.dp(), 22.dp(), 22.dp(), 18.dp())
+              }
+
+              // Header: Icon + Title + Badge
+              val header = LinearLayout(context).apply {
+                  orientation = LinearLayout.HORIZONTAL
+                  gravity = Gravity.CENTER_VERTICAL
+              }
+              val icon = ImageView(context).apply {
+                  setImageResource(R.mipmap.ic_launcher_round)
+                  layoutParams = LinearLayout.LayoutParams(56.dp(), 56.dp()).apply {
+                      marginEnd = 14.dp()
+                  }
+              }
+              val titleCol = LinearLayout(context).apply {
+                  orientation = LinearLayout.VERTICAL
+                  layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+              }
+              val title = TextView(context).apply {
+                  text = "Chào mừng đến với\nDN Clash"
+                  textSize = 18f
+                  setTypeface(null, Typeface.BOLD)
+              }
+              val badge = TextView(context).apply {
+                  text = "Mod từ Clash Meta · Auto Spoof SNI"
+                  textSize = 11.5f
+                  setTextColor(Color.WHITE)
+                  setPadding(10.dp(), 3.dp(), 10.dp(), 3.dp())
+                  background = GradientDrawable().apply {
+                      setColor(Color.parseColor("#64748B"))
+                      cornerRadius = 999f
+                  }
+                  layoutParams = LinearLayout.LayoutParams(
+                      LinearLayout.LayoutParams.WRAP_CONTENT,
+                      LinearLayout.LayoutParams.WRAP_CONTENT
+                  ).apply { topMargin = 6.dp() }
+              }
+              titleCol.addView(title)
+              titleCol.addView(badge)
+              header.addView(icon)
+              header.addView(titleCol)
+              root.addView(header)
+
+              // Message
+              val msg = TextView(context).apply {
+                  text = "Chào mừng bạn đến với DN Clash! Ứng dụng này được mod lại từ Clash Meta, tích hợp sẵn Tự động Spoof SNI để kết nối ổn định trên mạng 4G/5G."
+                  textSize = 14f
+                  setLineSpacing(4f, 1.15f)
+                  layoutParams = LinearLayout.LayoutParams(
+                      LinearLayout.LayoutParams.MATCH_PARENT,
+                      LinearLayout.LayoutParams.WRAP_CONTENT
+                  ).apply {
+                      topMargin = 16.dp()
+                      bottomMargin = 18.dp()
+                  }
+              }
+              root.addView(msg)
+
+              val dialog = MaterialAlertDialogBuilder(context)
+                  .setView(root)
+                  .setCancelable(true)
+                  .create()
+
+              fun openUrl(url: String) {
+                  try {
+                      context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                  } catch (_: Exception) {}
+              }
+
+              fun makeBtn(label: String, filled: Boolean, bgHex: String, onClick: () -> Unit): MaterialButton {
+                  return MaterialButton(context).apply {
+                      text = label
+                      isAllCaps = false
+                      textSize = 14.5f
+                      cornerRadius = 12.dp()
+                      minimumHeight = 48.dp()
+                      if (filled) {
+                          backgroundTintList = ColorStateList.valueOf(Color.parseColor(bgHex))
+                          setTextColor(Color.WHITE)
+                      } else {
+                          backgroundTintList = ColorStateList.valueOf(Color.TRANSPARENT)
+                          strokeWidth = 1.dp()
+                          strokeColor = ColorStateList.valueOf(Color.parseColor("#94A3B8"))
+                          setTextColor(Color.parseColor("#475569"))
+                      }
+                      layoutParams = LinearLayout.LayoutParams(
+                          LinearLayout.LayoutParams.MATCH_PARENT,
+                          LinearLayout.LayoutParams.WRAP_CONTENT
+                      ).apply { bottomMargin = 8.dp() }
+                      setOnClickListener { onClick() }
+                  }
+              }
+
+              root.addView(makeBtn("Tham gia nhóm Zalo", true, "#2563EB") {
+                  openUrl("https://zalo.me/g/07u2luql5jrokfxulilr")
+              })
+              root.addView(makeBtn("Liên hệ Admin (Zalo: 0949485048)", true, "#64748B") {
+                  openUrl("https://zalo.me/0949485048")
+              })
+              root.addView(makeBtn("Đóng thông báo", false, "#FFFFFF") {
+                  dialog.dismiss()
+              })
+
+              dialog.show()
+          }
+          EOF
+
           python3 -m pip install --quiet pillow
           python3 - <<'PY'
           import glob, os, re
@@ -161,20 +291,27 @@ jobs:
           s = s.replace(t, t + ui_block, 1)
           open(p, "w").write(s)
 
-          # 5. Rebrand app name -> DN Clash across all locales
+          # 5. Show Welcome Dialog in MainActivity.kt on launch
+          p = "app/src/main/java/com/github/kr328/clash/MainActivity.kt"
+          s = open(p).read()
+          t = '        setupShortcuts()\n'
+          assert t in s
+          s = s.replace(t, t + '        if (savedInstanceState == null) showDnWelcomeDialog(this)\n', 1)
+          open(p, "w").write(s)
+
+          # 6. Rebrand app name -> DN Clash across all locales
           for sf in glob.glob("common/src/main/res/values*/strings.xml"):
               txt = open(sf, encoding="utf-8").read()
               txt = re.sub(r'(<string name="launch_name_meta">)[^<]*(</string>)', r'\1DN Clash\2', txt)
               txt = re.sub(r'(<string name="application_name_meta">)[^<]*(</string>)', r'\1DN Clash\2', txt)
               open(sf, "w", encoding="utf-8").write(txt)
 
-          # 6. Replace launcher icon with .github/dn_clash_icon.png
+          # 7. Replace launcher icon with .github/dn_clash_icon.png
           icon_src = ".github/dn_clash_icon.png"
           if os.path.exists(icon_src):
               img = Image.open(icon_src).convert("RGBA")
               bg = (234, 244, 255, 255)  # #EAF4FF
 
-              # Update background color & remove vector foreground / monochrome
               with open("app/src/main/res/values/ic_launcher_background.xml", "w") as f:
                   f.write('<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#EAF4FF</color>\n</resources>\n')
               for xmlp in ["app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml", "app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml"]:
@@ -184,7 +321,6 @@ jobs:
               if os.path.exists(vec_fg):
                   os.remove(vec_fg)
 
-              # Adaptive icon foreground (432x432, scaled 76% inside safe zone)
               os.makedirs("app/src/main/res/drawable-xxxhdpi", exist_ok=True)
               fg = Image.new("RGBA", (432, 432), bg)
               side = int(432 * 0.76)
@@ -193,7 +329,6 @@ jobs:
               fg.paste(resized, (off, off), resized)
               fg.save("app/src/main/res/drawable-xxxhdpi/ic_launcher_foreground.png")
 
-              # Legacy mipmap icons (square + round)
               sizes = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
               for dpi, sz in sizes.items():
                   d = f"app/src/main/res/mipmap-{dpi}"
