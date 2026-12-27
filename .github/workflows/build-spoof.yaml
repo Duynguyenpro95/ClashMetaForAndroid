@@ -125,7 +125,6 @@ jobs:
                   setPadding(22.dp(), 22.dp(), 22.dp(), 18.dp())
               }
 
-              // Header: Icon + Title + Badge
               val header = LinearLayout(context).apply {
                   orientation = LinearLayout.HORIZONTAL
                   gravity = Gravity.CENTER_VERTICAL
@@ -165,7 +164,6 @@ jobs:
               header.addView(titleCol)
               root.addView(header)
 
-              // Message
               val msg = TextView(context).apply {
                   text = "Chào mừng bạn đến với DN Clash! Ứng dụng này được mod lại từ Clash Meta, tích hợp sẵn Tự động Spoof SNI để kết nối ổn định trên mạng 4G/5G."
                   textSize = 14f
@@ -299,14 +297,15 @@ jobs:
           s = s.replace(t, t + '        if (savedInstanceState == null) showDnWelcomeDialog(this)\n', 1)
           open(p, "w").write(s)
 
-          # 6. Rebrand app name -> DN Clash across all locales
-          for sf in glob.glob("common/src/main/res/values*/strings.xml"):
+          # 6. Rebrand app name -> DN Clash across ALL modules & locales
+          for sf in glob.glob("*/src/main/res/values*/strings.xml"):
               txt = open(sf, encoding="utf-8").read()
               txt = re.sub(r'(<string name="launch_name_meta">)[^<]*(</string>)', r'\1DN Clash\2', txt)
               txt = re.sub(r'(<string name="application_name_meta">)[^<]*(</string>)', r'\1DN Clash\2', txt)
+              txt = re.sub(r'(<string name="clash_meta_for_android">)[^<]*(</string>)', r'\1DN Clash\2', txt)
               open(sf, "w", encoding="utf-8").write(txt)
 
-          # 7. Replace launcher icon with .github/dn_clash_icon.png
+          # 7. Replace launcher icon AND inside-app logo (ic_clash) with .github/dn_clash_icon.png
           icon_src = ".github/dn_clash_icon.png"
           if os.path.exists(icon_src):
               img = Image.open(icon_src).convert("RGBA")
@@ -317,9 +316,9 @@ jobs:
               for xmlp in ["app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml", "app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml"]:
                   with open(xmlp, "w") as f:
                       f.write('<?xml version="1.0" encoding="utf-8"?>\n<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n    <background android:drawable="@color/ic_launcher_background"/>\n    <foreground android:drawable="@drawable/ic_launcher_foreground"/>\n</adaptive-icon>\n')
-              vec_fg = "app/src/main/res/drawable/ic_launcher_foreground.xml"
-              if os.path.exists(vec_fg):
-                  os.remove(vec_fg)
+              for old_vec in ["app/src/main/res/drawable/ic_launcher_foreground.xml", "design/src/main/res/drawable/ic_clash.xml"]:
+                  if os.path.exists(old_vec):
+                      os.remove(old_vec)
 
               os.makedirs("app/src/main/res/drawable-xxxhdpi", exist_ok=True)
               fg = Image.new("RGBA", (432, 432), bg)
@@ -328,6 +327,14 @@ jobs:
               off = (432 - side) // 2
               fg.paste(resized, (off, off), resized)
               fg.save("app/src/main/res/drawable-xxxhdpi/ic_launcher_foreground.png")
+
+              os.makedirs("design/src/main/res/drawable-xxxhdpi", exist_ok=True)
+              sq_logo = img.resize((192, 192), Image.Resampling.LANCZOS)
+              mask_logo = Image.new("L", (192, 192), 0)
+              ImageDraw.Draw(mask_logo).rounded_rectangle((0, 0, 192, 192), radius=42, fill=255)
+              rd_logo = Image.new("RGBA", (192, 192), (0, 0, 0, 0))
+              rd_logo.paste(sq_logo, (0, 0), mask_logo)
+              rd_logo.save("design/src/main/res/drawable-xxxhdpi/ic_clash.png")
 
               sizes = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
               for dpi, sz in sizes.items():
