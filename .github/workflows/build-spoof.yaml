@@ -12,7 +12,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Replace core with Mihomo SilverWolfs + Auto Spoof SNI Toggle
+      - name: Replace core with Mihomo SilverWolfs + Auto Spoof SNI + DN Clash Branding
         run: |
           rm -rf core/src/foss/golang/clash
           git clone --depth 1 -b SilverWolfs https://github.com/vincentng295/mihomo-silverwolfs.git core/src/foss/golang/clash
@@ -99,7 +99,11 @@ jobs:
           }
           EOF
 
+          python3 -m pip install --quiet pillow
           python3 - <<'PY'
+          import glob, os, re
+          from PIL import Image, ImageDraw
+
           # 1. Hook applyDefaultAutoSpoof in mihomo adapter/parser.go
           p = "core/src/foss/golang/clash/adapter/parser.go"
           s = open(p).read()
@@ -112,10 +116,10 @@ jobs:
           p = "core/src/main/golang/native/config/process.go"
           s = open(p).read()
           t_imp = '\t"github.com/metacubex/mihomo/config"\n'
-          assert t_imp in s, "process.go import target not found"
+          assert t_imp in s
           s = s.replace(t_imp, '\t"github.com/metacubex/mihomo/adapter"\n' + t_imp, 1)
           t_fn = 'func patchOverride(cfg *config.RawConfig, _ string) error {\n'
-          assert t_fn in s, "process.go patchOverride target not found"
+          assert t_fn in s
           inject = '''\tadapter.AutoSpoofEnabled = true
           \tvar spoofCfg struct {
           \t\tAutoSpoofSni *bool `json:"auto-spoof-sni"`
@@ -131,23 +135,21 @@ jobs:
           p = "core/src/main/java/com/github/kr328/clash/core/model/ConfigurationOverride.kt"
           s = open(p).read()
           t = '    @SerialName("unified-delay")\n    var unifiedDelay: Boolean? = null,\n'
-          assert t in s, "ConfigurationOverride.kt target not found"
+          assert t in s
           add_field = '    @SerialName("auto-spoof-sni")\n    var autoSpoofSni: Boolean? = true,\n\n'
           s = s.replace(t, add_field + t, 1)
           open(p, "w").write(s)
 
-          # 4. Add string resource in design/src/main/res/values/strings.xml
+          # 4. Add Auto Spoof SNI string + UI toggle
           p = "design/src/main/res/values/strings.xml"
           s = open(p).read()
-          assert "</resources>" in s
           s = s.replace("</resources>", '    <string name="auto_spoof_sni">Auto Spoof SNI (decoy222)</string>\n</resources>', 1)
           open(p, "w").write(s)
 
-          # 5. Add toggle control in MetaFeatureSettingsDesign.kt
           p = "design/src/main/java/com/github/kr328/clash/design/MetaFeatureSettingsDesign.kt"
           s = open(p).read()
           t = '            category(R.string.settings)\n'
-          assert t in s, "MetaFeatureSettingsDesign.kt target not found"
+          assert t in s
           ui_block = '''
                       selectableList(
                           value = configuration::autoSpoofSni,
@@ -158,6 +160,51 @@ jobs:
           '''
           s = s.replace(t, t + ui_block, 1)
           open(p, "w").write(s)
+
+          # 5. Rebrand app name -> DN Clash across all locales
+          for sf in glob.glob("common/src/main/res/values*/strings.xml"):
+              txt = open(sf, encoding="utf-8").read()
+              txt = re.sub(r'(<string name="launch_name_meta">)[^<]*(</string>)', r'\1DN Clash\2', txt)
+              txt = re.sub(r'(<string name="application_name_meta">)[^<]*(</string>)', r'\1DN Clash\2', txt)
+              open(sf, "w", encoding="utf-8").write(txt)
+
+          # 6. Replace launcher icon with .github/dn_clash_icon.png
+          icon_src = ".github/dn_clash_icon.png"
+          if os.path.exists(icon_src):
+              img = Image.open(icon_src).convert("RGBA")
+              bg = (234, 244, 255, 255)  # #EAF4FF
+
+              # Update background color & remove vector foreground / monochrome
+              with open("app/src/main/res/values/ic_launcher_background.xml", "w") as f:
+                  f.write('<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#EAF4FF</color>\n</resources>\n')
+              for xmlp in ["app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml", "app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml"]:
+                  with open(xmlp, "w") as f:
+                      f.write('<?xml version="1.0" encoding="utf-8"?>\n<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n    <background android:drawable="@color/ic_launcher_background"/>\n    <foreground android:drawable="@drawable/ic_launcher_foreground"/>\n</adaptive-icon>\n')
+              vec_fg = "app/src/main/res/drawable/ic_launcher_foreground.xml"
+              if os.path.exists(vec_fg):
+                  os.remove(vec_fg)
+
+              # Adaptive icon foreground (432x432, scaled 76% inside safe zone)
+              os.makedirs("app/src/main/res/drawable-xxxhdpi", exist_ok=True)
+              fg = Image.new("RGBA", (432, 432), bg)
+              side = int(432 * 0.76)
+              resized = img.resize((side, side), Image.Resampling.LANCZOS)
+              off = (432 - side) // 2
+              fg.paste(resized, (off, off), resized)
+              fg.save("app/src/main/res/drawable-xxxhdpi/ic_launcher_foreground.png")
+
+              # Legacy mipmap icons (square + round)
+              sizes = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
+              for dpi, sz in sizes.items():
+                  d = f"app/src/main/res/mipmap-{dpi}"
+                  os.makedirs(d, exist_ok=True)
+                  sq = img.resize((sz, sz), Image.Resampling.LANCZOS)
+                  sq.save(f"{d}/ic_launcher.png")
+                  mask = Image.new("L", (sz, sz), 0)
+                  ImageDraw.Draw(mask).ellipse((0, 0, sz, sz), fill=255)
+                  rd = Image.new("RGBA", (sz, sz), (0, 0, 0, 0))
+                  rd.paste(sq, (0, 0), mask)
+                  rd.save(f"{d}/ic_launcher_round.png")
           PY
 
       - name: Setup Java 21
@@ -188,11 +235,11 @@ jobs:
           sudo update-ca-certificates
           cp -f /etc/ssl/certs/ca-certificates.crt core/src/foss/golang/clash/component/ca/ca-certificates.crt
 
-      - name: Build Meta Debug APK (ready to install)
-        run: ./gradlew --no-daemon app:assembleMetaDebug
+      - name: Build DN Clash APK (com.duynguyen.clash)
+        run: ./gradlew --no-daemon app:assembleMetaDebug -Pcustom.application.id=com.duynguyen.clash -Premove.suffix=true
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ClashMeta-AutoSpoof-APK
+          name: DN-Clash-SpoofSNI-APK
           path: app/build/outputs/apk/meta/debug/*.apk
