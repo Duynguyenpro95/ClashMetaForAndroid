@@ -227,6 +227,19 @@ jobs:
           }
           EOF
 
+          cat <<'EOF' > service/src/main/res/drawable/ic_logo_service.xml
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="24dp"
+              android:height="24dp"
+              android:viewportWidth="24"
+              android:viewportHeight="24">
+              <path
+                  android:fillColor="#FFFFFFFF"
+                  android:fillType="evenOdd"
+                  android:pathData="M4,3 L9.5,7.2 C10.3,7 11.1,6.9 12,6.9 C12.9,6.9 13.7,7 14.5,7.2 L20,3 L20.8,11.5 C21,12.2 21,12.8 21,13.5 C21,18.2 17.2,21 12,21 C6.8,21 3,18.2 3,13.5 C3,12.8 3,12.2 3.2,11.5 Z M8.5,12.2 A1.5,1.5 0 1,0 8.5,15.2 A1.5,1.5 0 1,0 8.5,12.2 Z M15.5,12.2 A1.5,1.5 0 1,0 15.5,15.2 A1.5,1.5 0 1,0 15.5,12.2 Z M10.8,16 L13.2,16 L12,17.4 Z" />
+          </vector>
+          EOF
+
           python3 -m pip install --quiet pillow
           python3 - <<'PY'
           import glob, os, re
@@ -378,7 +391,10 @@ jobs:
           cp -f /etc/ssl/certs/ca-certificates.crt core/src/foss/golang/clash/component/ca/ca-certificates.crt
 
       - name: Build DN Clash APK (com.duynguyen.clash)
-        run: ./gradlew --no-daemon app:assembleMetaDebug -Pcustom.application.id=com.duynguyen.clash -Premove.suffix=true
+        run: |
+          echo "custom.application.id=com.duynguyen.clash" >> local.properties
+          echo "remove.suffix=true" >> local.properties
+          ./gradlew --no-daemon app:assembleMetaDebug
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
